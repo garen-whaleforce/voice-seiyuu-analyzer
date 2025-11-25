@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+uvicorn*.log
+data/audio/
+data/speaker_profiles.npz
+data/ecapa_classifier.pt
+data/ecapa_label_mapping.json
+data/speaker_train_raw/
+data/ref_voices/

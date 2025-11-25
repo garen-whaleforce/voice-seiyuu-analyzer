@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>25點 Nightcord 聲優歌詞分析</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --accent: #22d3ee;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --active: #0ea5e9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px;
+      font-family: "Segoe UI", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 20%, rgba(34,211,238,0.08), transparent 40%),
+                  radial-gradient(circle at 80% 0%, rgba(14,165,233,0.12), transparent 35%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    h1 { margin: 0 0 24px 0; letter-spacing: 0.5px; }
+    .container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    }
+    .card h2 { margin: 0 0 12px 0; font-size: 18px; }
+    label { display: block; color: var(--muted); margin-bottom: 8px; }
+    input[type="file"],
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.04);
+      color: var(--text);
+      outline: none;
+    }
+    input[type="text"]::placeholder { color: var(--muted); }
+    button {
+      margin-top: 10px;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--active));
+      color: #0b1224;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    button:hover { transform: translateY(-1px); box-shadow: 0 12px 24px rgba(14,165,233,0.25); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #player { width: 100%; margin-top: 16px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+      background: var(--card);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.05);
+    }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    th { color: var(--muted); font-size: 12px; letter-spacing: 0.5px; }
+    tr.active { background: rgba(14,165,233,0.15); color: #ecfeff; }
+    tr:last-child td { border-bottom: none; }
+    #status { color: var(--muted); font-size: 14px; margin-top: 8px; min-height: 18px; }
+    @media (max-width: 640px) { body { padding: 20px; } }
+  </style>
+</head>
+<body>
+  <h1>25點 Nightcord 聲優歌詞分析</h1>
+  <div class="container">
+    <div class="card">
+      <h2>上傳音檔</h2>
+      <label for="fileInput">選擇 mp3 / wav / m4a…</label>
+      <input type="file" id="fileInput" accept="audio/*" />
+      <button id="uploadBtn" onclick="analyzeUpload()">分析上傳音檔</button>
+      <div id="uploadStatus" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h2>貼上 YouTube 連結</h2>
+      <label for="ytUrl">YouTube URL</label>
+      <input type="text" id="ytUrl" placeholder="https://www.youtube.com/watch?v=..." />
+      <button id="ytBtn" onclick="analyzeYoutube()">分析 YouTube</button>
+      <div id="ytStatus" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>結果</h2>
+    <audio id="player" controls></audio>
+    <div id="status"></div>
+    <table id="resultTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>時間</th>
+          <th>歌詞</th>
+          <th>聲優</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    let currentSegments = [];
+    const player = document.getElementById("player");
+    const tableBody = document.querySelector("#resultTable tbody");
+    const statusEl = document.getElementById("status");
+    const uploadStatus = document.getElementById("uploadStatus");
+    const ytStatus = document.getElementById("ytStatus");
+
+    const setStatus = (msg) => { statusEl.textContent = msg || ""; };
+
+    const formatTime = (seconds) => {
+      const m = Math.floor(seconds / 60).toString().padStart(2, "0");
+      const s = Math.floor(seconds % 60).toString().padStart(2, "0");
+      return `${m}:${s}`;
+    };
+
+    async function analyzeUpload() {
+      const fileInput = document.getElementById("fileInput");
+      if (!fileInput.files.length) {
+        alert("請先選擇音檔");
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      uploadStatus.textContent = "上傳並分析中...";
+      try {
+        const resp = await fetch("/api/analyze/upload", { method: "POST", body: formData });
+        if (!resp.ok) throw new Error(await resp.text());
+        const data = await resp.json();
+        renderResult(data);
+        uploadStatus.textContent = "完成";
+      } catch (err) {
+        uploadStatus.textContent = "";
+        setStatus(`錯誤：${err}`);
+      }
+    }
+
+    async function analyzeYoutube() {
+      const url = document.getElementById("ytUrl").value.trim();
+      if (!url) {
+        alert("請輸入 YouTube 連結");
+        return;
+      }
+      ytStatus.textContent = "下載並分析中...";
+      try {
+        const resp = await fetch("/api/analyze/youtube", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url })
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        const data = await resp.json();
+        renderResult(data);
+        ytStatus.textContent = "完成";
+      } catch (err) {
+        ytStatus.textContent = "";
+        setStatus(`錯誤：${err}`);
+      }
+    }
+
+    function renderResult(data) {
+      currentSegments = data.segments || [];
+      if (data.audio_url) {
+        player.src = data.audio_url;
+        player.style.display = "block";
+      }
+      tableBody.innerHTML = "";
+      currentSegments.forEach((seg, idx) => {
+        const tr = document.createElement("tr");
+        tr.dataset.start = seg.start;
+        tr.dataset.end = seg.end;
+
+        const tdIdx = document.createElement("td");
+        tdIdx.textContent = idx + 1;
+        const tdTime = document.createElement("td");
+        tdTime.textContent = `${formatTime(seg.start)} – ${formatTime(seg.end)}`;
+        const tdText = document.createElement("td");
+        tdText.textContent = seg.text || "";
+        const tdSpeaker = document.createElement("td");
+        tdSpeaker.textContent = seg.speaker || "unknown";
+
+        tr.append(tdIdx, tdTime, tdText, tdSpeaker);
+        tableBody.appendChild(tr);
+      });
+      setStatus(`共 ${currentSegments.length} 段，長度 ${data.duration ? formatTime(data.duration) : "--:--"}`);
+    }
+
+    player.addEventListener("timeupdate", () => {
+      const t = player.currentTime;
+      const rows = tableBody.querySelectorAll("tr");
+      rows.forEach((row) => {
+        const start = parseFloat(row.dataset.start);
+        const end = parseFloat(row.dataset.end);
+        if (!isNaN(start) && !isNaN(end) && t >= start && t <= end) {
+          row.classList.add("active");
+        } else {
+          row.classList.remove("active");
+        }
+      });
+    });
+  </script>
+</body>
+</html>
